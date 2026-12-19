@@ -1,0 +1,47 @@
+{
+  "digital-arrest": {
+    "files": ["digital-arrest-1-bank-sms.png", "digital-arrest-2-video-call-chat.png"],
+    "label": "Digital arrest scam — UPI ₹49,000",
+    "expected": {
+      "incident_type": "upi",
+      "amount": 49000,
+      "occurred_at_ist": "2026-12-19T15:10:00+05:30",
+      "utr": "618234567890",
+      "payee": "cbi.verify@okmock",
+      "bank": "MockBank",
+      "suspects": ["+91 90000 00001"],
+      "channel": "call",
+      "credential_compromised": false
+    }
+  },
+  "refund-scam": {
+    "files": ["refund-scam-1-payment.png", "refund-scam-2-whatsapp-chat.png"],
+    "label": "Fake parcel refund link — UPI ₹12,499",
+    "expected": {
+      "incident_type": "upi",
+      "amount": 12499,
+      "occurred_at_ist": "2026-12-19T11:25:00+05:30",
+      "utr": "445198230117",
+      "payee": "refund.desk@okmock",
+      "bank": "MockBank",
+      "suspects": ["+91 90000 00002", "mock-refund.example/pay"],
+      "channel": "whatsapp",
+      "credential_compromised": true
+    }
+  },
+  "card-otp": {
+    "files": ["card-otp-1-bank-sms.png", "card-otp-2-sms-thread.png"],
+    "label": "Fake courier OTP scam — card ₹8,750",
+    "expected": {
+      "incident_type": "card",
+      "amount": 8750,
+      "occurred_at_ist": "2026-12-19T09:05:00+05:30",
+      "utr": null,
+      "payee": "ELECTRO MART",
+      "bank": "MockBank",
+      "suspects": ["+91 90000 00003", "mock-courier.example/pay"],
+      "channel": "sms",
+      "credential_compromised": true
+    }
+  }
+}
