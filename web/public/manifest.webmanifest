@@ -1,0 +1,14 @@
+{
+  "name": "Pehle 24 — First 24 hours after fraud",
+  "short_name": "Pehle 24",
+  "description": "An ordered first-24-hours action plan after money leaves your account in a cyber fraud.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF6EE",
+  "theme_color": "#FAF6EE",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -12,6 +12,7 @@ node_modules/
 dist/
 web/node_modules/
 web/dist/
+web/public/samples/
 
 # Python
 __pycache__/
