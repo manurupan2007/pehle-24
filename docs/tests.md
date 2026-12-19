@@ -6,7 +6,7 @@ Last run: 19 December 2026 on the build machine (local mode, no AWS credentials 
 
 ```bash
 .venv/bin/python -m pytest -q
-# 88 passed
+# 98 passed
 ```
 
 | File | Covers |
@@ -14,7 +14,8 @@ Last run: 19 December 2026 on the build machine (local mode, no AWS credentials 
 | `server/tests/test_engine.py` | time parsing (IST / UTC), urgency bands (open / soon / critical / expired), deadline math, step order with and without `block_card`, input validation, masking of OTP/PIN/CVV/card/account patterns, complaint pack + narrative + voice script, Hindi/English strings |
 | `server/tests/test_extract.py` | Bedrock prompt shape, strict JSON parsing of model replies, nullable-field sanitising, fallback when the model is unavailable, mask flags |
 | `server/tests/test_app.py` | every route and status code (`/health`, `/extract`, `/cases`, `GET/POST/DELETE`, `email-pack`, `voice`, `OPTIONS`), body-size limit 413, token auth (404 for missing case and wrong token), step validation, rate limit 429, email masking, delete cleanup |
-| `server/tests/test_workflow.py` | `register_wait` (stores token, race-safe immediate `SendTaskSuccess` when already ticked, bad events), `send_reminder` (wait loop, throttling, max attempts, past-deadline final notice, 2 consecutive failed sends → stop, missing email, deleted case), full dispatch flow across the fake services in `server/tests/fakes.py` |
+| `server/tests/test_workflow.py` | `register_wait` (stores token, race-safe immediate `SendTaskSuccess` when already ticked, bad events), `send_reminder` (wait loop, throttling, max attempts, past-deadline final notice, 2 consecutive failed sends → stop, missing email, deleted case), full dispatch flow across the fake services in `server/tests/fakes.py`, and the handler's clean-stop fallback if a reminder throws |
+| `server/tests/test_deploy.py` | offline checks for `deploy/deploy.py`: deterministic Lambda zip contents, Step Functions ASL structure (waitForTaskToken states, `ResultPath: null`, timeouts, choice states without top-level `Next`, reminder `ResultSelector`), required IAM actions per role, SPA rewrite rule shape |
 
 The tests use in-memory fakes (`server/tests/fakes.py`) for DynamoDB / S3 / SES / Step Functions / Bedrock / Polly so the exact router and workflow code that runs in Lambda is tested without AWS.
 
@@ -66,8 +67,17 @@ Ran against `server/local_server.py` (127.0.0.1:8787) + `npm run dev` (127.0.0.1
 - Case dashboard and pack in Hindi at 390×844: Devanagari text renders, no overflow, voice button language defaults to Hindi.
 - Pack Hindi mobile full-page rendered and packed into `docs/screenshots/pack-hi-mobile.png`.
 
+### Production build preview (built bundle + service worker)
+
+Built with `VITE_API_BASE=http://127.0.0.1:8787/api`, served with `vite preview` on 127.0.0.1:4173 (with SPA fallback), mobile 390×844:
+
+- Landing renders, no overflow, title correct; service worker installs and activates.
+- `dist/sw.js` syntax checked with `node --check`; install precaches the 62 shell entries (`/` + hashed assets + icons + manifest, excluding `/samples/*`); cache name includes a content hash so a redeploy replaces the old cache.
+- `/start?sample=digital-arrest` prefills from the built bundle, create case → dashboard loads against the local API with CORS, tick `call_1930` + note → reload keeps state, `/case/{id}/pack` shows the pack with UTR, `/how` renders, unknown route shows the 404 page.
+- With the browser context set offline: navigating to `/` still boots the app shell from the service worker cache and renders the landing headline (only the expected `ERR_INTERNET_DISCONNECTED` logs from the `/health` fetch and the offline 503 probe appear while offline).
+
 ### Console
-- Zero page errors across all runs. The only console error observed was the expected 404 network log from the deliberate wrong-token test.
+- Zero page errors across all online runs. The only console errors observed online were the expected 404 network logs from deliberate wrong-token tests.
 
 ## Live AWS smoke test — `deploy/smoke.py`
 

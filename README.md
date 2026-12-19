@@ -165,7 +165,7 @@ Everything is one idempotent Python script (boto3 only — no SAM, CDK or AWS CL
 
 ## Tests
 
-- **Backend:** 88 pytest tests — `server/tests/` covering the playbook engine, validation/masking, complaint pack, Bedrock extraction parsing, API router (tokens, status codes, body limits, CORS, rate limit), workflow task handlers and the full case dispatch flow.
+- **Backend:** 98 pytest tests — `server/tests/` covering the playbook engine, validation/masking, complaint pack, Bedrock extraction parsing, API router (tokens, status codes, body limits, CORS, rate limit), workflow task handlers and the full case dispatch flow, plus offline checks for the deploy definitions (Step Functions ASL, IAM policies, SPA rewrite rule, deterministic Lambda zip).
 
   ```bash
   .venv/bin/python -m pytest -q
@@ -194,7 +194,7 @@ server/        engine.py (deterministic playbook, pack, voice script, validation
                extract.py (Bedrock prompt + strict parsing), emails.py (pack + reminder emails)
                app.py (router, validation, storage adapters), aws_services.py (DynamoDB/S3/SES/Bedrock/Polly/Step Functions)
                workflow.py (task handlers), lambda_handlers.py (Lambda entry points), local_server.py (dev server)
-               tests/ (pytest, 88 tests)
+               tests/ (pytest, 98 tests)
 web/           React 19 + Vite 8 + TypeScript 7 PWA (English + Hindi), styles, dict-en/dict-hi, icons
 deploy/        deploy.py (idempotent AWS deploy), smoke.py (live smoke test), teardown.py (remove everything)
 samples/       6 synthetic mock incident screenshots + expected.json + generator

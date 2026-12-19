@@ -196,3 +196,22 @@ def test_end_to_end_workflow_narrative_with_ticks():
     svc.advance(hours=2)
     assert send_reminder(svc, {"caseId": CASE, "stepId": "portal_complaint"})["shouldContinue"] is True
     assert len(svc.emails) == 2
+
+
+def test_handler_stops_cleanly_when_reminder_handler_raises():
+    import workflow
+
+    class BrokenServices:
+        def __init__(self):
+            self.max_reminders = 5
+
+        def get_case(self, case_id):
+            raise RuntimeError("dynamodb unavailable")
+
+    handler = workflow.make_handler(lambda: BrokenServices())
+    res = handler({"action": "send_reminder", "caseId": CASE, "stepId": "call_1930"}, None)
+    assert res["ok"] is False
+    assert res["shouldContinue"] is False  # Choice state stops instead of failing
+    # register_wait errors do not need a shouldContinue key
+    res2 = handler({"action": "register_wait", "caseId": CASE, "stepId": "call_1930", "taskToken": "t"}, None)
+    assert res2["ok"] is False and "shouldContinue" not in res2

@@ -369,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
                 check(gone, "Evidence object deleted from S3", "head_object now 404")
             if args.email and sm_arn and sfn is not None:
                 stopped = False
-                for _ in range(4):
+                for _ in range(10):
                     time.sleep(1)
                     execs = list_running_executions(sfn, sm_arn)
                     if not any(str(e.get("name", "")).startswith(case_id) for e in execs):

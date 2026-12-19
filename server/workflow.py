@@ -156,6 +156,10 @@ def make_handler(get_services):
             result = dispatch(services, ev)
         except Exception as e:  # noqa: BLE001
             result = {"ok": False, "error": type(e).__name__}
+            # A reminder state selects $.Payload.shouldContinue; on an unexpected
+            # error stop the loop cleanly instead of failing the whole execution.
+            if ev.get("action") == "send_reminder":
+                result["shouldContinue"] = False
         log = {
             "component": "workflow",
             "action": ev.get("action"),

@@ -381,7 +381,7 @@ def ensure_policies(
     state_machine_arn: str,
 ) -> None:
     """Write the inline policies (needs the state machine ARN for StartExecution)."""
-    ses_arn = f"arn:aws:ses:{region}:{account}:identity/{from_email}"
+    ses_arn = f"arn:aws:ses:{region}:{account}:identity/{from_email}" if from_email else f"arn:aws:ses:{region}:{account}:identity/*"
     api_policy = {
         "Version": "2012-10-17",
         "Statement": [
@@ -418,6 +418,9 @@ def ensure_policies(
             lambda_logs_policy(region, account),
             {"Effect": "Allow", "Action": ["dynamodb:GetItem", "dynamodb:PutItem"], "Resource": table_arn},
             {"Effect": "Allow", "Action": ["ses:SendEmail"], "Resource": ses_arn},
+            # register_wait calls SendTaskSuccess directly when the user already
+            # ticked the milestone step before the wait state registered.
+            {"Effect": "Allow", "Action": ["states:SendTaskSuccess"], "Resource": "*"},
         ],
     }
     sfn_policy = {
@@ -667,16 +670,24 @@ def ensure_lambda(
         or cur.get("Role") != role_arn
     )
     if needs_cfg:
-        lam.update_function_configuration(
-            FunctionName=name,
-            Runtime=LAMBDA_RUNTIME,
-            Role=role_arn,
-            Handler=handler,
-            Timeout=timeout,
-            MemorySize=memory,
-            Environment=env_cfg,
-            Description=description,
-        )
+        for attempt in range(6):
+            try:
+                lam.update_function_configuration(
+                    FunctionName=name,
+                    Runtime=LAMBDA_RUNTIME,
+                    Role=role_arn,
+                    Handler=handler,
+                    Timeout=timeout,
+                    MemorySize=memory,
+                    Environment=env_cfg,
+                    Description=description,
+                )
+                break
+            except ClientError as ce:
+                if err_code(ce) == "ResourceConflictException" and attempt < 5:
+                    time.sleep(2 + attempt * 2)
+                    continue
+                raise
         log(f"  {name}: configuration updated")
         wait_lambda_ready(lam, name)
     return name_arn
@@ -696,7 +707,11 @@ def state_machine_definition(workflow_arn: str) -> dict[str, Any]:
                     "taskToken.$": "$$.Task.Token",
                 },
             },
-            "ResultSelector": {"ok.$": "$.Payload.ok"},
+            # For a waitForTaskToken task the result is the output passed to
+            # SendTaskSuccess (not a Lambda response), and the next wait state
+            # still needs the original input (caseId, waitSeconds*). ResultPath
+            # null discards the callback output and passes the input through.
+            "ResultPath": None,
             "TimeoutSeconds.$": token_key,
             "Catch": [{"ErrorEquals": ["States.Timeout"], "ResultPath": "$.waitError", "Next": reminder_state}],
             "Next": next_state,
@@ -732,17 +747,15 @@ def state_machine_definition(workflow_arn: str) -> dict[str, Any]:
             "Remind1930": remind_state("call_1930", "Check1930"),
             "Check1930": {
                 "Type": "Choice",
-                "Choices": [{"Variable": "$.reminder.shouldContinue", "BooleanEquals": True}],
+                "Choices": [{"Variable": "$.reminder.shouldContinue", "BooleanEquals": True, "Next": "WaitAt1930"}],
                 "Default": "WaitAtPortal",
-                "Next": "WaitAt1930",
             },
             "WaitAtPortal": wait_state("portal_complaint", "$.waitSecondsPortal", "RemindPortal", "Done"),
             "RemindPortal": remind_state("portal_complaint", "CheckPortal"),
             "CheckPortal": {
                 "Type": "Choice",
-                "Choices": [{"Variable": "$.reminder.shouldContinue", "BooleanEquals": True}],
+                "Choices": [{"Variable": "$.reminder.shouldContinue", "BooleanEquals": True, "Next": "WaitAtPortal"}],
                 "Default": "Done",
-                "Next": "WaitAtPortal",
             },
             "Done": {"Type": "Succeed"},
         },

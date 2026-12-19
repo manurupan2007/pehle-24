@@ -33,4 +33,4 @@ A free, no-login, bilingual (English + Hindi) PWA for Indian families hit by a c
 
 **AWS:** Amplify Hosting, Lambda (Function URL), Amazon Bedrock Nova Lite (screenshots → draft JSON only), DynamoDB, S3 (private evidence, 30-day expiry), Step Functions, SES, Polly, CloudWatch.
 **Honest limits:** a guide, not legal advice; no recovery guarantee; SES sandbox means emails only go to verified addresses; AI only reads screenshots into a form the user confirms.
-**AI tools disclosure:** built with an AI coding agent (OpenCode / DeepSeek V4.1 Flash + MiniMax M3.1 Flash) under human direction, reviewed and verified with 88 backend tests, TypeScript/Vite build, Playwright browser checks and a live AWS smoke test.
+**AI tools disclosure:** built with an AI coding agent (OpenCode / DeepSeek V4.1 Flash + MiniMax M3.1 Flash) under human direction, reviewed and verified with 98 backend tests, TypeScript/Vite build, Playwright browser checks and a live AWS smoke test.
