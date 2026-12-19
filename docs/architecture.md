@@ -61,7 +61,7 @@ server/        engine.py (pure playbook, narrative, validation, masking)
                local_server.py (dev server)
                tests/ (pytest)
 web/           React + Vite + TypeScript app
-deploy/        deploy.py (idempotent AWS deploy), smoke.py, teardown.py
+deploy/        deploy.py (idempotent AWS deploy), smoke.py (live smoke test), teardown.py (remove all resources)
 samples/       synthetic mock incident screenshots (generated, clearly labelled)
 scripts/       setup-aws.sh (writes ~/.aws/credentials from hidden prompts)
 docs/          architecture, sources, tests, demo script

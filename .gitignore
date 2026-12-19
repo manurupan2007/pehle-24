@@ -30,3 +30,6 @@ __pycache__/
 test-results/
 playshots/
 *.webm
+
+# Local build artifacts (deploy zips)
+build/
