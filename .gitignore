@@ -1,0 +1,31 @@
+# Secrets & local state
+.env
+.env.*
+.venv/
+.local/
+*.pem
+*.key
+.aws/
+
+# Build output
+node_modules/
+dist/
+web/node_modules/
+web/dist/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+.opencode/
+
+# Playwright / captures
+test-results/
+playshots/
+*.webm
