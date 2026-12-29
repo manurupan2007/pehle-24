@@ -4,12 +4,6 @@
   "outputDirectory": "web/dist",
   "installCommand": "cd web && npm install",
   "framework": null,
-  "functions": {
-    "api/*.py": {
-      "includeFiles": "server/*.py",
-      "excludeFiles": "{web/**,node_modules/**,docs/**,samples/**,.venv/**,.local/**,server/tests/**,**/__pycache__/**}"
-    }
-  },
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
