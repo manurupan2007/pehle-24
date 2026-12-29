@@ -9,7 +9,7 @@ Pehle 24 turns a panicked phone full of screenshots into an ordered first-24-hou
 Built for **Winter Hacks 2026** (WeMakeDevs × AWS Builder Center, 17–20 December 2026).
 
 > Live demo URL is printed by `deploy/deploy.py` after deployment (Amplify Hosting URL). Architecture details: [`docs/architecture.md`](docs/architecture.md).
-
+https://pehle-24.vercel.app/
 ## The problem
 
 Someone in the family just sent money after a fake "CBI / digital arrest" video call, a fake courier / refund link, or a fake bank KYC call. The money is gone and the family has screenshots — but no idea what order to do things in.
