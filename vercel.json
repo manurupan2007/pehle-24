@@ -4,6 +4,12 @@
   "outputDirectory": "web/dist",
   "installCommand": "cd web && npm install",
   "framework": "vite",
+  "functions": {
+    "api/*.py": {
+      "includeFiles": "server/{engine,extract,stateless_api,vercel_adapter}.py",
+      "excludeFiles": "{web/**,node_modules/**,docs/**,samples/**,.venv/**,.local/**,.opencode/**,.pytest_cache/**,.env*,**/.pytest_cache/**,**/__pycache__/**,uv.lock,pyproject.toml}"
+    }
+  },
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
