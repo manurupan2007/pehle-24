@@ -33,3 +33,6 @@ playshots/
 
 # Local build artifacts (deploy zips)
 build/
+
+# Vercel local link
+.vercel/
