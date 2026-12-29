@@ -5,9 +5,9 @@
   "installCommand": "cd web && npm install",
   "framework": null,
   "functions": {
-    "api/**/*.py": {
-      "includeFiles": "server/**/*.py",
-      "excludeFiles": "{web/**,node_modules/**,deploy/**,docs/**,samples/**,scripts/**,.venv/**,.local/**,server/tests/**,**/__pycache__/**}"
+    "api/*.py": {
+      "includeFiles": "server/*.py",
+      "excludeFiles": "{web/**,node_modules/**,docs/**,samples/**,.venv/**,.local/**,server/tests/**,**/__pycache__/**}"
     }
   },
   "rewrites": [
