@@ -2,11 +2,15 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type For
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ApiError,
+  GEMINI_KEY_URL,
   api,
-  saveToken,
+  getAIConfig,
+  saveAIConfig,
+  saveCaseState,
+  type AIConfig,
+  type AIProvider,
   type Channel,
   type ExtractionFields,
-  type ImagePayload,
   type IncidentType,
 } from "../api";
 import { useHealth } from "../health";
@@ -55,7 +59,6 @@ type FormState = {
   suspects: string[];
   channel: Channel | "";
   cred: Cred;
-  email: string;
 };
 
 const EMPTY_FIELDS: ExtractionFields = {
@@ -172,8 +175,9 @@ export default function Start() {
   const [prefillSource, setPrefillSource] = useState<PrefillSource>("manual");
   const [noticeKey, setNoticeKey] = useState<StringKey>("prefillManual");
   const [recognized, setRecognized] = useState<Set<string>>(new Set());
-  const [modelUsed, setModelUsed] = useState<string | null>(null);
   const [sampleLabel, setSampleLabel] = useState<string | null>(null);
+  const [ai, setAi] = useState<AIConfig>(() => getAIConfig());
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const [form, setForm] = useState<FormState>(() => ({
     incident_type: "",
@@ -185,7 +189,6 @@ export default function Start() {
     suspects: [],
     channel: "",
     cred: "no",
-    email: "",
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -195,7 +198,23 @@ export default function Start() {
   const autoRan = useRef(false);
   const sampleEntryRef = useRef<SampleExpected | null>(null);
 
-  const extractOff = health !== null && health.capabilities.extract === false;
+  const hasOwnKey = ai.key.trim().length > 0;
+  const hasServerKey = health?.capabilities.serverKey === true;
+  const extractOff = health !== null && !hasServerKey && !hasOwnKey;
+  const usingOwnKey = hasOwnKey;
+  const usingServerKey = !hasOwnKey && hasServerKey;
+
+  function updateAI(patch: Partial<AIConfig>) {
+    setAi((prev) => {
+      const next = { ...prev, ...patch };
+      saveAIConfig(next);
+      return next;
+    });
+  }
+
+  function clearAIKey() {
+    updateAI({ key: "" });
+  }
 
   // ---- apply an extraction draft to the form --------------------------------
   function applyFields(fields: ExtractionFields, rec: string[], source: PrefillSource, notice: StringKey) {
@@ -221,7 +240,6 @@ export default function Start() {
             : source === "manual"
               ? "no"
               : "unsure",
-      email: "",
     });
   }
 
@@ -232,14 +250,21 @@ export default function Start() {
     const slowTimer = window.setTimeout(() => setReadingSlow(true), 6000);
     try {
       const res = await api.extract(imgs.map((i) => ({ mediaType: i.mediaType, dataBase64: i.base64 })));
-      setModelUsed(res.model ?? null);
       if (res.ok && res.fields) {
         applyFields(res.fields, res.recognized ?? [], "ai", "prefillAI");
       } else if (sampleEntry) {
         const fields = fieldsFromExpected(sampleEntry.expected);
         applyFields(fields, recognizedFromExpected(fields), "sample", "prefillSample");
       } else {
-        applyFields(EMPTY_FIELDS, [], "manual", res.error === "extract_unavailable" ? "extractUnavailable" : "extractFailed");
+        const notice: StringKey =
+          res.error === "extract_unavailable"
+            ? "extractUnavailable"
+            : res.error === "bad_key"
+              ? "extractBadKey"
+              : res.error === "rate_limited"
+                ? "extractRateLimited"
+                : "extractFailed";
+        applyFields(EMPTY_FIELDS, [], "manual", notice);
       }
     } catch (e) {
       const tooLarge = e instanceof ApiError && (e.status === 413 || e.code === "too_large");
@@ -390,13 +415,11 @@ export default function Start() {
       const ms = istInputToMs(form.occurred_at);
       if (ms !== null && ms > Date.now() + 15 * 60 * 1000) errs.occurred_at = t("errOccurredFuture");
     }
-    const email = form.email.trim();
-    if (email && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) errs.email = t("errEmail");
     return errs;
   }
 
   function focusFirstError(errs: Record<string, string>) {
-    const order = ["incident_type", "amount", "occurred_at", "utr", "payee", "bank", "channel", "suspects", "cred", "email"];
+    const order = ["incident_type", "amount", "occurred_at", "utr", "payee", "bank", "channel", "suspects", "cred"];
     const first = order.find((k) => errs[k]);
     if (!first) return;
     window.setTimeout(() => {
@@ -421,14 +444,6 @@ export default function Start() {
     const amount = parseAmount(form.amount);
     if (amount === null || !form.incident_type) return;
 
-    const payloadImages: ImagePayload[] = images.map((i) => ({ mediaType: i.mediaType, dataBase64: i.base64 }));
-    // Keep the total request comfortably under the API / Function URL 5–6 MB limits.
-    if (payloadImages.reduce((n, i) => n + i.dataBase64.length, 0) > 4_400_000) {
-      setFormError(t("errExtractTooLarge"));
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-
     setSubmitting(true);
     try {
       const res = await api.createCase({
@@ -443,17 +458,14 @@ export default function Start() {
           channel: form.channel || null,
           credential_compromised: form.cred !== "no",
         },
-        email: form.email.trim() || undefined,
-        images: payloadImages,
-        modelUsed: prefillSource === "ai" && modelUsed ? modelUsed : undefined,
         isSample: Boolean(sampleKey) || undefined,
       });
-      saveToken(res.caseId, res.token);
+      saveAIConfig(ai);
+      saveCaseState(res.state);
       navigate(`/case/${res.caseId}`, { state: { justCreated: true } });
     } catch (err) {
       if (err instanceof ApiError && err.code === "validation" && Array.isArray(err.data.errors)) {
         const serverErrs: Record<string, string> = {};
-        let hasEmail = false;
         for (const raw of err.data.errors as Array<{ field?: string; code?: string; message?: string }>) {
           const field = raw.field ?? "form";
           const code = raw.code ?? "";
@@ -462,18 +474,12 @@ export default function Start() {
           else if (field === "amount") msg = code === "range" ? t("errAmountRange") : t("errAmountRequired");
           else if (field === "occurred_at")
             msg = code === "future" ? t("errOccurredFuture") : code === "too_old" ? t("errOccurredOld") : t("errOccurredRequired");
-          else if (field === "email") {
-            msg = t("errEmail");
-            hasEmail = true;
-          }
-          if (field !== "email") serverErrs[field] = msg;
+          serverErrs[field] = msg;
         }
         setErrors(serverErrs);
         if (Object.keys(serverErrs).length) {
           setFormError(t("errGenericForm"));
           focusFirstError(serverErrs);
-        } else if (hasEmail) {
-          setFormError(t("errEmail"));
         } else {
           setFormError(t("errGenericForm"));
         }
@@ -544,6 +550,103 @@ export default function Start() {
         </ol>
 
         {stage === "add" && (
+          <>
+          <section className="panel key-panel" aria-labelledby="key-title">
+            <h2 id="key-title" className="panel-title">{t("apiKeyTitle")}</h2>
+            <p className="panel-lede">{t("apiKeyLede")}</p>
+            <p className="key-status">
+              <span className={`reminder-dot${usingOwnKey || usingServerKey ? " is-on" : ""}`} aria-hidden="true" />
+              {usingOwnKey ? t("apiKeyUsingOwn") : usingServerKey ? t("apiKeyUsingServer") : t("apiKeyNone")}
+            </p>
+            <div className="grid-2">
+              <div className="field">
+                <div className="field-head">
+                  <label className="field-label" htmlFor="ai-provider">{t("apiKeyProvider")}</label>
+                </div>
+                <select
+                  id="ai-provider"
+                  className="input"
+                  value={ai.provider}
+                  onChange={(e) => {
+                    setAiError(null);
+                    updateAI({ provider: e.target.value === "openai" ? ("openai" as AIProvider) : "gemini" });
+                  }}
+                >
+                  <option value="gemini">{t("apiKeyProviderGemini")}</option>
+                  <option value="openai">{t("apiKeyProviderOpenai")}</option>
+                </select>
+              </div>
+              <div className="field">
+                <div className="field-head">
+                  <label className="field-label" htmlFor="ai-key">{t("apiKeyLabel")}</label>
+                </div>
+                <input
+                  id="ai-key"
+                  className="input input-mono"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={t("apiKeyPh")}
+                  value={ai.key}
+                  onChange={(e) => {
+                    setAiError(null);
+                    updateAI({ key: e.target.value });
+                  }}
+                />
+              </div>
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <div className="field-head">
+                  <label className="field-label" htmlFor="ai-model">{t("apiKeyModel")} <span className="opt">({t("optional")})</span></label>
+                </div>
+                <input
+                  id="ai-model"
+                  className="input input-mono"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={ai.provider === "gemini" ? t("apiKeyModelPhGemini") : t("apiKeyModelPhOpenai")}
+                  value={ai.model}
+                  onChange={(e) => updateAI({ model: e.target.value })}
+                />
+              </div>
+              {ai.provider === "openai" && (
+                <div className="field">
+                  <div className="field-head">
+                    <label className="field-label" htmlFor="ai-base">{t("apiKeyBaseUrl")} <span className="opt">({t("optional")})</span></label>
+                  </div>
+                  <input
+                    id="ai-base"
+                    className="input input-mono"
+                    type="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="https://api.openai.com/v1"
+                    value={ai.baseUrl}
+                    onChange={(e) => updateAI({ baseUrl: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+            {aiError && <p className="field-error" role="alert">{aiError}</p>}
+            <div className="key-actions">
+              {ai.provider === "gemini" ? (
+                <a className="text-link" href={GEMINI_KEY_URL} target="_blank" rel="noopener noreferrer">
+                  {t("apiKeyGetGemini")} ↗
+                </a>
+              ) : (
+                <span className="field-fine">{t("apiKeyOpenaiHint")}</span>
+              )}
+              {ai.key && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={clearAIKey}>
+                  {t("apiKeyClear")}
+                </button>
+              )}
+            </div>
+            <p className="field-fine">{t("apiKeyPrivacy")}</p>
+          </section>
+
           <section className="panel" aria-labelledby="upload-title">
             <h2 id="upload-title" className="panel-title">{t("uploadTitle")}</h2>
             <p className="panel-lede">{t("uploadLede")}</p>
@@ -624,6 +727,7 @@ export default function Start() {
               </button>
             </div>
           </section>
+          </>
         )}
 
         {stage === "reading" && (
@@ -884,33 +988,6 @@ export default function Start() {
                   ))}
                 </div>
                 <p className="field-hint">{t("credHint")}</p>
-              </div>
-            </fieldset>
-
-            {/* Group: reminders */}
-            <fieldset className="form-card">
-              <legend className="form-card-title">
-                <span className="form-card-num">3</span> {lang === "hi" ? "रिमाइंडर (वैकल्पिक)" : "Reminders (optional)"}
-              </legend>
-              <div className="field" data-field="email">
-                <div className="field-head">
-                  <label className="field-label" htmlFor="f-email">{t("fieldEmail")}</label>
-                </div>
-                <input
-                  id="f-email"
-                  className={`input${errors.email ? " has-error" : ""}`}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  placeholder={t("fieldEmailPh")}
-                  value={form.email}
-                  onChange={(e) => setField("email", e.target.value)}
-                  aria-invalid={Boolean(errors.email)}
-                  aria-describedby={errors.email ? "err-email" : "hint-email"}
-                />
-                <p className="field-hint" id="hint-email">{t("fieldEmailHint")}</p>
-                {errors.email && <p className="field-error" id="err-email" role="alert">{errors.email}</p>}
-                <p className="field-fine">{t("emailSandboxNote")}</p>
               </div>
             </fieldset>
 

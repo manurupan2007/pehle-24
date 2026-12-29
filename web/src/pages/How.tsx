@@ -5,32 +5,24 @@ import { Alert, ArrowRight, Check, Doc, Lock, Shield, Sparkle, Volume } from "..
 
 const STACK = [
   {
-    en: ["Amplify Hosting", "this installable app, cached for poor networks"],
-    hi: ["Amplify Hosting", "यह इंस्टॉल-योग्य ऐप, कमज़ोर नेटवर्क के लिए कैश के साथ"],
+    en: ["Vercel (static + functions)", "this installable app, cached for poor networks"],
+    hi: ["Vercel (स्टैटिक + फ़ंक्शन)", "यह इंस्टॉल-योग्य ऐप, कमज़ोर नेटवर्क के लिए कैश के साथ"],
   },
   {
-    en: ["Lambda Function URL", "API, validation, playbook, complaint pack, voice"],
-    hi: ["Lambda Function URL", "API, जाँच, प्लान, शिकायत pack, आवाज़"],
+    en: ["Python API routes", "validation, playbook and complaint pack — no database"],
+    hi: ["Python API रूट्स", "जाँच, प्लान और शिकायत pack — कोई डेटाबेस नहीं"],
   },
   {
-    en: ["Amazon Bedrock (Nova Lite)", "screenshots → draft JSON only"],
-    hi: ["Amazon Bedrock (Nova Lite)", "सिर्फ़ स्क्रीनशॉट → मसौदा JSON"],
+    en: ["Google Gemini / OpenAI-compatible", "screenshots → draft JSON only"],
+    hi: ["Google Gemini / OpenAI-संगत", "सिर्फ़ स्क्रीनशॉट → मसौदा JSON"],
   },
   {
-    en: ["DynamoDB + S3", "case state and private evidence, both expiring in 30 days"],
-    hi: ["DynamoDB + S3", "केस की स्थिति और प्राइवेट सबूत, दोनों 30 दिन में ख़त्म"],
+    en: ["Your browser", "localStorage for the plan, speech synthesis for read-aloud"],
+    hi: ["आपका ब्राउज़र", "प्लान के लिए localStorage, पढ़कर सुनाने के लिए स्पीच सिंथेसिस"],
   },
   {
-    en: ["Step Functions + SES", "wait on the two milestone steps and send reminders"],
-    hi: ["Step Functions + SES", "दो मुख्य कदमों का इंतज़ार और रिमाइंडर ईमेल"],
-  },
-  {
-    en: ["Amazon Polly", "read-aloud next step in Hindi and English"],
-    hi: ["Amazon Polly", "अगला कदम हिंदी और अंग्रेज़ी में सुनाएं"],
-  },
-  {
-    en: ["CloudWatch", "PII-free logs and alarms"],
-    hi: ["CloudWatch", "PII रहित लॉग और अलर्ट"],
+    en: ["Private link", "plan state carried in the URL fragment (#s=…)"],
+    hi: ["प्राइवेट लिंक", "प्लान की स्थिति URL fragment (#s=…) में"],
   },
 ];
 

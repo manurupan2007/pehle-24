@@ -1,7 +1,9 @@
-"""Bedrock (Nova Lite) screenshot extraction.
+"""Screenshot extraction via a vision LLM (Google Gemini or an OpenAI-compatible API).
 
-The model's only job is a JSON draft. parse_extraction() validates it and the
-UI makes the user confirm every field before anything is saved as fact.
+The model's only job is a JSON draft. parse_extraction() validates and masks it,
+and the UI makes the user confirm every field before anything is saved as fact.
+
+No third-party packages: plain urllib calls to the provider's REST API.
 """
 
 from __future__ import annotations
@@ -10,6 +12,8 @@ import base64
 import binascii
 import json
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 from typing import Any, Callable
 
@@ -18,6 +22,10 @@ from engine import parse_extraction
 MAX_IMAGES = 4
 MAX_IMAGE_BYTES = 1_500_000
 ALLOWED_FORMATS = {"jpeg", "png", "webp"}
+
+DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+DEFAULT_OPENAI_BASE = "https://api.openai.com/v1"
 
 SYSTEM_PROMPT = """You are a careful data-entry assistant for an Indian cyber-fraud helpline. \
 You read screenshots of payment confirmations, bank SMS alerts, and chat or call screenshots, \
@@ -49,6 +57,11 @@ Rules:
 - evidence_notes: one short sentence, at most 25 words, describing what the screenshots show.
 - NEVER output OTPs, PINs, CVVs, passwords, full card numbers or full bank account numbers anywhere in your JSON. Write "[REDACTED]" instead.
 - Do not guess. If a value is not clearly visible, use null (or [] for suspects). Better null than wrong."""
+
+USER_PROMPT = "These screenshots are all from one cyber-fraud incident. Extract the facts and return the JSON object only."
+
+# http_post(url, headers, payload, timeout) -> (status_code, parsed_json_or_text)
+HttpPost = Callable[[str, dict[str, str], dict[str, Any], float], tuple[int, Any]]
 
 
 def decode_image(data_base64: Any, media_type: Any) -> tuple[str, bytes]:
@@ -90,85 +103,214 @@ def prepare_images(images: Any) -> list[tuple[str, bytes]]:
     return out
 
 
-def converse_kwargs(images: list[tuple[str, bytes]], max_tokens: int = 700) -> dict[str, Any]:
-    content: list[dict[str, Any]] = [
-        {"text": "These screenshots are all from one cyber-fraud incident. Extract the facts and return the JSON object only."}
-    ]
-    for fmt, raw in images:
-        content.append({"image": {"format": fmt, "bytes": raw}})
-    return {
-        "system": [{"text": SYSTEM_PROMPT}],
-        "messages": [{"role": "user", "content": content}],
-        "inferenceConfig": {"maxTokens": max_tokens, "temperature": 0.0, "topP": 0.1},
-    }
+def _mime(fmt: str) -> str:
+    return "image/jpeg" if fmt == "jpeg" else f"image/{fmt}"
 
 
-def _model_error_name(err: Exception) -> str:
-    resp = getattr(err, "response", None)
-    if isinstance(resp, dict):
-        code = resp.get("Error", {}).get("Code")
-        if code:
-            return str(code)
-    return type(err).__name__
+def default_http_post(url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float = 60.0) -> tuple[int, Any]:
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            try:
+                return int(resp.status), json.loads(raw)
+            except ValueError:
+                return int(resp.status), raw
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            return int(e.code), json.loads(raw)
+        except ValueError:
+            return int(e.code), raw
+    except Exception as e:  # noqa: BLE001 — network error becomes a normal failure result
+        return 0, {"error": type(e).__name__}
 
 
-def extract_with_converse(
-    converse: Callable[..., dict[str, Any]],
-    model_ids: list[str],
+def _extract_gemini_text(body: Any) -> str:
+    """Pull plain text out of a Gemini Interactions response (or legacy generateContent)."""
+    if not isinstance(body, dict):
+        return ""
+    if isinstance(body.get("output_text"), str):
+        return body["output_text"]
+    texts: list[str] = []
+    # Interactions API: steps -> model_output -> content -> text
+    for step in body.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        if step.get("type") not in (None, "model_output"):
+            continue
+        for block in step.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                texts.append(block["text"])
+    # Legacy generateContent: candidates -> content -> parts -> text
+    if not texts:
+        for cand in body.get("candidates") or []:
+            if not isinstance(cand, dict):
+                continue
+            content = cand.get("content") or {}
+            for part in content.get("parts") or []:
+                if isinstance(part, dict) and isinstance(part.get("text"), str):
+                    texts.append(part["text"])
+    return "".join(texts)
+
+
+def _error_status(status: int) -> str:
+    if status in (401, 403):
+        return "bad_key"
+    if status == 429:
+        return "rate_limited"
+    return "provider_error"
+
+
+def extract_gemini(
+    api_key: str,
+    model: str,
     images: list[tuple[str, bytes]],
     now: datetime | None = None,
+    http_post: HttpPost | None = None,
 ) -> dict[str, Any]:
-    """Call the model(s) in order until one returns parseable JSON.
-
-    `converse` is boto3's bedrock-runtime.converse (or a fake in tests).
-    """
-    kwargs = converse_kwargs(images)
+    """Call Gemini's Interactions API, falling back to legacy generateContent."""
+    post = http_post or default_http_post
+    model = (model or DEFAULT_GEMINI_MODEL).strip()
     started = time.monotonic()
-    attempts: list[dict[str, str]] = []
-    for model_id in model_ids:
-        try:
-            resp = converse(modelId=model_id, **kwargs)
-            text = ""
-            try:
-                parts = resp["output"]["message"]["content"]
-                for p in parts:
-                    if isinstance(p, dict) and isinstance(p.get("text"), str):
-                        text += p["text"]
-            except (KeyError, TypeError):
-                text = ""
-            parsed = parse_extraction(text, now=now)
-            if parsed["parsed"]:
-                return {
-                    "ok": True,
-                    "fields": parsed["fields"],
-                    "recognized": parsed["recognized"],
-                    "model": model_id,
-                    "attempts": attempts + [{"model": model_id, "result": "ok"}],
-                    "ms": int((time.monotonic() - started) * 1000),
-                }
-            attempts.append({"model": model_id, "error": "unparseable"})
-        except Exception as e:  # noqa: BLE001 — never let a model error crash the request
-            attempts.append({"model": model_id, "error": _model_error_name(e)})
-            continue
+    base = "https://generativelanguage.googleapis.com/v1beta"
+    parts: list[dict[str, Any]] = [{"type": "text", "text": USER_PROMPT}]
+    for fmt, raw in images:
+        parts.append({"type": "image", "mime_type": _mime(fmt), "data": base64.b64encode(raw).decode("ascii")})
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+        "Api-Revision": "2026-05-20",
+    }
+    payload = {
+        "model": model,
+        "store": False,
+        "system_instruction": SYSTEM_PROMPT,
+        "input": parts,
+        "generation_config": {"max_output_tokens": 800, "thinking_level": "low"},
+    }
+    status, body = post(f"{base}/interactions", headers, payload, 60.0)
+    text = _extract_gemini_text(body) if status == 200 else ""
+    # Legacy endpoint fallback (older keys/models that only expose generateContent).
+    if status in (400, 404) or (status == 200 and not text):
+        legacy_parts: list[dict[str, Any]] = [{"text": USER_PROMPT}]
+        for fmt, raw in images:
+            legacy_parts.append({"inline_data": {"mime_type": _mime(fmt), "data": base64.b64encode(raw).decode("ascii")}})
+        legacy_payload = {
+            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": legacy_parts}],
+            "generationConfig": {"maxOutputTokens": 800, "temperature": 0.0, "responseMimeType": "application/json"},
+        }
+        legacy_headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+        status2, body2 = post(f"{base}/models/{model}:generateContent", legacy_headers, legacy_payload, 60.0)
+        if status2 == 200:
+            status, body = status2, body2
+            text = _extract_gemini_text(body2)
+    ms = int((time.monotonic() - started) * 1000)
+    if status != 200:
+        return {
+            "ok": False, "fields": None, "recognized": [], "model": model, "ms": ms,
+            "error": _error_status(status), "status": status,
+        }
+    parsed = parse_extraction(text, now=now)
+    if not parsed["parsed"]:
+        return {
+            "ok": False, "fields": None, "recognized": [], "model": model, "ms": ms,
+            "error": "unparseable", "status": status,
+        }
     return {
-        "ok": False,
-        "fields": None,
-        "recognized": [],
-        "model": None,
-        "attempts": attempts,
-        "ms": int((time.monotonic() - started) * 1000),
-        "error": "extraction_failed",
+        "ok": True, "fields": parsed["fields"], "recognized": parsed["recognized"],
+        "model": model, "ms": ms,
     }
 
 
-def parse_request_images(payload: Any) -> list[tuple[str, bytes]]:
-    if not isinstance(payload, dict):
-        raise ValueError("bad request")
-    return prepare_images(payload.get("images"))
-
-
-def as_text(value: Any) -> str:
+def _extract_openai_text(body: Any) -> str:
+    if not isinstance(body, dict):
+        return ""
     try:
-        return json.dumps(value)
-    except (TypeError, ValueError):
-        return "{}"
+        content = body["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(p.get("text", "") for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+    return ""
+
+
+def extract_openai(
+    api_key: str,
+    base_url: str,
+    model: str,
+    images: list[tuple[str, bytes]],
+    now: datetime | None = None,
+    http_post: HttpPost | None = None,
+) -> dict[str, Any]:
+    """Call any OpenAI-compatible /chat/completions endpoint (OpenAI, OpenRouter, Groq…)."""
+    post = http_post or default_http_post
+    model = (model or DEFAULT_OPENAI_MODEL).strip()
+    base = (base_url or DEFAULT_OPENAI_BASE).strip().rstrip("/")
+    if not base.startswith(("http://", "https://")):
+        base = DEFAULT_OPENAI_BASE
+    started = time.monotonic()
+    user_content: list[dict[str, Any]] = [{"type": "text", "text": USER_PROMPT}]
+    for fmt, raw in images:
+        b64 = base64.b64encode(raw).decode("ascii")
+        user_content.append({"type": "image_url", "image_url": {"url": f"data:{_mime(fmt)};base64,{b64}"}})
+    payload = {
+        "model": model,
+        "temperature": 0.0,
+        "max_tokens": 800,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ],
+    }
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+    status, body = post(f"{base}/chat/completions", headers, payload, 60.0)
+    ms = int((time.monotonic() - started) * 1000)
+    if status != 200:
+        return {
+            "ok": False, "fields": None, "recognized": [], "model": model, "ms": ms,
+            "error": _error_status(status), "status": status,
+        }
+    parsed = parse_extraction(_extract_openai_text(body), now=now)
+    if not parsed["parsed"]:
+        return {
+            "ok": False, "fields": None, "recognized": [], "model": model, "ms": ms,
+            "error": "unparseable", "status": status,
+        }
+    return {
+        "ok": True, "fields": parsed["fields"], "recognized": parsed["recognized"],
+        "model": model, "ms": ms,
+    }
+
+
+def extract_fields(
+    provider: str,
+    api_key: str,
+    images: list[tuple[str, bytes]],
+    now: datetime | None = None,
+    model: str | None = None,
+    base_url: str | None = None,
+    http_post: HttpPost | None = None,
+) -> dict[str, Any]:
+    """Dispatch to the chosen vision provider. Never raises."""
+    started = time.monotonic()
+    if not api_key or not api_key.strip():
+        return {
+            "ok": False, "fields": None, "recognized": [], "model": None,
+            "ms": int((time.monotonic() - started) * 1000), "error": "extract_unavailable",
+        }
+    try:
+        if (provider or "gemini").lower() == "openai":
+            return extract_openai(api_key.strip(), base_url or DEFAULT_OPENAI_BASE, model or DEFAULT_OPENAI_MODEL, images, now=now, http_post=http_post)
+        return extract_gemini(api_key.strip(), model or DEFAULT_GEMINI_MODEL, images, now=now, http_post=http_post)
+    except Exception as e:  # noqa: BLE001 — never let a model error crash the request
+        return {
+            "ok": False, "fields": None, "recognized": [], "model": None,
+            "ms": int((time.monotonic() - started) * 1000), "error": "provider_error",
+            "detail": type(e).__name__,
+        }

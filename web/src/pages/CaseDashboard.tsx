@@ -3,14 +3,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ApiError,
   api,
-  forgetToken,
-  resolveToken,
-  saveToken,
+  deleteCaseState,
+  encodeCaseState,
+  resolveCaseState,
+  saveCaseState,
+  type CaseState,
   type Phase,
   type PublicCase,
   type Step,
 } from "../api";
-import { useHealth } from "../health";
 import { useLang } from "../i18n";
 import { formatCountdown, formatIst, formatLeft, urgencyFromSeconds } from "../format";
 import {
@@ -31,7 +32,6 @@ import {
 } from "../components/Icons";
 
 const PHASE_ORDER: Phase[] = ["now", "within_24h", "always"];
-const POLL_MS = 60_000;
 
 async function writeClipboard(text: string): Promise<boolean> {
   try {
@@ -78,7 +78,7 @@ function CopyButton({ text, label, copiedLabel, failedLabel, className = "btn bt
   );
 }
 
-type CaseState =
+type LoadingState =
   | { kind: "loading" }
   | { kind: "missing" }
   | { kind: "notfound" }
@@ -89,9 +89,8 @@ export default function CaseDashboard() {
   const { caseId = "" } = useParams();
   const navigate = useNavigate();
   const { t, lang, pick } = useLang();
-  const health = useHealth();
 
-  const [state, setState] = useState<CaseState>({ kind: "loading" });
+  const [state, setState] = useState<LoadingState>({ kind: "loading" });
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [openId, setOpenId] = useState<string | null>(null);
   const [busyStep, setBusyStep] = useState<string | null>(null);
@@ -100,39 +99,26 @@ export default function CaseDashboard() {
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceError, setVoiceError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState(false);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const tokenRef = useRef<string | null>(null);
+  const caseStateRef = useRef<CaseState | null>(null);
   const dataRef = useRef<{ data: PublicCase; fetchedAt: number } | null>(null);
-
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      try {
-        audioRef.current.pause();
-      } catch {
-        /* ignore */
-      }
-      audioRef.current = null;
-    }
-  }, []);
 
   const load = useCallback(
     async (silent: boolean) => {
-      const token = tokenRef.current;
-      if (!token) {
+      const stored = resolveCaseState(caseId);
+      if (!stored) {
         setState({ kind: "missing" });
         return;
       }
       try {
-        const res = await api.getCase(caseId, token);
-        saveToken(caseId, token);
+        const res = await api.buildCase(stored);
+        caseStateRef.current = res.state;
+        saveCaseState(res.state);
         const snap = { data: res.case, fetchedAt: Date.now() };
         dataRef.current = snap;
         setState({ kind: "ready", ...snap });
       } catch (e) {
-        if (e instanceof ApiError && e.status === 404) {
+        if (e instanceof ApiError && e.code === "validation") {
           if (!silent) setState({ kind: "notfound" });
           return;
         }
@@ -142,18 +128,14 @@ export default function CaseDashboard() {
     [caseId]
   );
 
-  // Resolve token + initial fetch.
+  // Resolve the stored case (or share-link fragment) + initial build.
   useEffect(() => {
-    tokenRef.current = resolveToken(caseId);
+    caseStateRef.current = null;
+    dataRef.current = null;
     setState({ kind: "loading" });
     setOpenId(null);
     setStepError(null);
     setVoiceError(false);
-    dataRef.current = null;
-    if (!tokenRef.current) {
-      setState({ kind: "missing" });
-      return;
-    }
     void load(false);
   }, [caseId, load]);
 
@@ -163,29 +145,14 @@ export default function CaseDashboard() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Poll every 60 s while the tab is visible, and immediately when it becomes visible again.
-  useEffect(() => {
-    let last = Date.now();
-    const maybeRefresh = () => {
-      if (document.visibilityState !== "visible") return;
-      last = Date.now();
-      void load(true);
-    };
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      if (Date.now() - last >= POLL_MS - 500) maybeRefresh();
-    }, 5000);
-    document.addEventListener("visibilitychange", maybeRefresh);
-    window.addEventListener("online", maybeRefresh);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", maybeRefresh);
-      window.removeEventListener("online", maybeRefresh);
-    };
-  }, [load]);
-
-  // Stop audio on unmount.
-  useEffect(() => () => stopAudio(), [stopAudio]);
+  // Stop any read-aloud speech on unmount.
+  useEffect(() => () => {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const data = state.kind === "ready" ? state.data : null;
   const fetchedAt = state.kind === "ready" ? state.fetchedAt : 0;
@@ -252,21 +219,23 @@ export default function CaseDashboard() {
   const expired = remaining <= 0;
   const complete = c.status === "complete";
   const portalDone = c.steps.some((s) => s.id === "portal_complaint" && s.done);
-  const showVoice = health?.capabilities.voice === true;
+  const showVoice = typeof window !== "undefined" && "speechSynthesis" in window;
 
   async function toggleStep(step: Step, done: boolean, note?: string) {
-    const token = tokenRef.current;
-    if (!token || busyStep) return;
+    const stored = caseStateRef.current;
+    if (!stored || busyStep) return;
     setBusyStep(step.id);
     setStepError(null);
     try {
-      const res = await api.toggleStep(c.caseId, token, step.id, done, note ?? null);
+      const res = await api.toggleStep(stored, step.id, done, note ?? null);
+      caseStateRef.current = res.state;
+      saveCaseState(res.state);
       const snap = { data: res.case, fetchedAt: Date.now() };
       dataRef.current = snap;
       setState({ kind: "ready", ...snap });
       setNowMs(Date.now());
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
+      if (e instanceof ApiError && e.code === "unknown_step") {
         setStepError({ stepId: step.id, message: t("notFoundTitle") });
       } else {
         setStepError({ stepId: step.id, message: t("stepError") });
@@ -276,41 +245,44 @@ export default function CaseDashboard() {
     }
   }
 
-  async function listen() {
-    const token = tokenRef.current;
-    if (!token || voiceLoading) return;
-    stopAudio();
-    setVoiceError(false);
-    setVoiceLoading(true);
+  function listen() {
+    if (voiceLoading) return;
     try {
-      const res = await api.voice(c.caseId, token, lang === "hi" ? "hi" : "en");
-      const audio = new Audio(`data:${res.contentType || "audio/mpeg"};base64,${res.audioBase64}`);
-      audioRef.current = audio;
-      audio.onerror = () => {
+      if (!("speechSynthesis" in window)) {
+        setVoiceError(true);
+        return;
+      }
+      window.speechSynthesis.cancel();
+      setVoiceError(false);
+      setVoiceLoading(true);
+      const utter = new SpeechSynthesisUtterance(c.voiceScript);
+      utter.lang = lang === "hi" ? "hi-IN" : "en-IN";
+      utter.onend = () => setVoiceLoading(false);
+      utter.onerror = () => {
+        setVoiceLoading(false);
         setVoiceError(true);
       };
-      await audio.play();
+      window.speechSynthesis.speak(utter);
     } catch {
-      setVoiceError(true);
-    } finally {
       setVoiceLoading(false);
+      setVoiceError(true);
     }
   }
 
-  async function doDelete() {
-    const token = tokenRef.current;
-    if (!token || deleting) return;
-    setDeleting(true);
-    setDeleteError(false);
+  function shareLink(): string {
+    const stored = caseStateRef.current;
+    const base = `${window.location.origin}/case/${c.caseId}`;
+    return stored ? `${base}#s=${encodeCaseState(stored)}` : base;
+  }
+
+  function doDelete() {
+    deleteCaseState(c.caseId);
     try {
-      await api.deleteCase(c.caseId, token);
-      forgetToken(c.caseId);
-      stopAudio();
-      navigate("/", { replace: true });
+      window.speechSynthesis?.cancel();
     } catch {
-      setDeleteError(true);
-      setDeleting(false);
+      /* ignore */
     }
+    navigate("/", { replace: true });
   }
 
   const phases = PHASE_ORDER.map((p) => ({
@@ -329,6 +301,7 @@ export default function CaseDashboard() {
             <ArrowLeft size={15} /> {t("backHome")}
           </Link>
           <div className="case-top-actions">
+            <CopyButton text={shareLink()} label={t("shareLink")} copiedLabel={t("copied")} failedLabel={t("copyFailed")} />
             <Link to={`/case/${c.caseId}/pack`} className="btn btn-secondary btn-sm">
               <Doc size={16} /> {t("packButton")}
             </Link>
@@ -371,15 +344,8 @@ export default function CaseDashboard() {
             </>
           )}
           <p className="reminder-line">
-            <span className={`reminder-dot${c.emailSet && c.workflowActive ? " is-on" : ""}`} aria-hidden="true" />
-            {c.emailSet && c.workflowActive
-              ? t("remindersOn", {
-                  call: c.reminderPolicy.callEveryMinutes,
-                  portal: c.reminderPolicy.portalEveryMinutes,
-                })
-              : c.emailSet
-                ? t("remindersNoWorkflow")
-                : t("remindersNone")}
+            <span className="reminder-dot is-on" aria-hidden="true" />
+            {t("savedLocally")}
           </p>
         </section>
 
@@ -590,13 +556,10 @@ export default function CaseDashboard() {
           <Link to={`/case/${c.caseId}/pack`} className="btn btn-secondary">
             <Doc size={17} /> {t("openPack")}
           </Link>
-          {c.evidenceCount > 0 && (
-            <p className="evidence-line">{t("evidenceSaved", { n: c.evidenceCount })}</p>
-          )}
         </div>
 
         <div className="danger-zone">
-          <button type="button" className="link-danger" onClick={() => { setDeleteError(false); setConfirmDelete(true); }}>
+          <button type="button" className="link-danger" onClick={() => setConfirmDelete(true)}>
             <Trash size={16} /> {t("deleteCase")}
           </button>
         </div>
@@ -604,7 +567,7 @@ export default function CaseDashboard() {
       </div>
 
       {confirmDelete && (
-        <div className="modal-backdrop" role="presentation" onClick={() => { if (!deleting) setConfirmDelete(false); }}>
+        <div className="modal-backdrop" role="presentation" onClick={() => setConfirmDelete(false)}>
           <div
             className="modal"
             role="dialog"
@@ -614,13 +577,12 @@ export default function CaseDashboard() {
           >
             <h2 id="del-title">{t("deleteConfirmTitle")}</h2>
             <p>{t("deleteConfirmBody")}</p>
-            {deleteError && <p className="field-error" role="alert">{t("deleteError")}</p>}
             <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" autoFocus disabled={deleting} onClick={() => setConfirmDelete(false)}>
+              <button type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirmDelete(false)}>
                 {t("deleteConfirmNo")}
               </button>
-              <button type="button" className="btn btn-danger" disabled={deleting} onClick={() => void doDelete()}>
-                {deleting ? t("deleting") : t("deleteConfirmYes")}
+              <button type="button" className="btn btn-danger" onClick={doDelete}>
+                {t("deleteConfirmYes")}
               </button>
             </div>
           </div>

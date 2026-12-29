@@ -2241,3 +2241,31 @@ input[type="datetime-local"].input {
     print-color-adjust: exact;
   }
 }
+
+/* ---- AI key bar on the Start page ---------------------------------------- */
+.key-panel {
+  margin-bottom: 20px;
+}
+.key-panel .grid-2 {
+  margin-bottom: 14px;
+}
+.key-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.key-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+select.input {
+  cursor: pointer;
+}

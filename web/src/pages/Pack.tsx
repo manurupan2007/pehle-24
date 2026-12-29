@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, api, resolveToken, saveToken, type PackFact, type PublicCase } from "../api";
+import { ApiError, api, resolveCaseState, saveCaseState, type PackFact, type PublicCase } from "../api";
 import { useLang, type StringKey } from "../i18n";
 import { formatIst, formatIstDate, formatLeft } from "../format";
-import { Alert, ArrowLeft, Check, Copy, Doc, Mail, Print } from "../components/Icons";
+import { Alert, ArrowLeft, Check, Copy, Doc, Print } from "../components/Icons";
 
 const FACT_KEYS: Record<string, StringKey> = {
   Amount: "factAmount",
@@ -64,31 +64,27 @@ type LoadState =
 export default function Pack() {
   const { caseId = "" } = useParams();
   const { t, lang } = useLang();
-  const tokenRef = useRef<string | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [emailing, setEmailing] = useState(false);
-  const [emailMsg, setEmailMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const prevTitle = useRef<string>("");
 
   const fetchCase = useCallback(async () => {
-    const token = tokenRef.current;
-    if (!token) {
+    const stored = resolveCaseState(caseId);
+    if (!stored) {
       setState({ kind: "missing" });
       return;
     }
     try {
-      const res = await api.getCase(caseId, token);
-      saveToken(caseId, token);
+      const res = await api.buildCase(stored);
+      saveCaseState(res.state);
       setState({ kind: "ready", data: res.case, fetchedAt: Date.now() });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setState({ kind: "notfound" });
+      if (e instanceof ApiError && e.code === "validation") setState({ kind: "notfound" });
       else setState({ kind: "error" });
     }
   }, [caseId]);
 
   useEffect(() => {
-    tokenRef.current = resolveToken(caseId);
     void fetchCase();
   }, [caseId, fetchCase]);
 
@@ -172,23 +168,6 @@ export default function Pack() {
     return label;
   }
 
-  async function sendEmail() {
-    const token = tokenRef.current;
-    if (!token || emailing) return;
-    setEmailing(true);
-    setEmailMsg(null);
-    try {
-      const res = await api.emailPack(c.caseId, token);
-      setEmailMsg({ ok: true, text: t("packEmailSent", { to: res.sentTo }) });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 429) setEmailMsg({ ok: false, text: t("packEmailRate") });
-      else if (e instanceof ApiError && e.code === "no_email") setEmailMsg({ ok: false, text: t("packNoEmail") });
-      else setEmailMsg({ ok: false, text: t("packEmailError") });
-    } finally {
-      setEmailing(false);
-    }
-  }
-
   async function copyNarrative() {
     const ok = await copyText(c.pack.narrative);
     setCopied(ok ? "ok" : "fail");
@@ -207,21 +186,11 @@ export default function Pack() {
               {copied === "ok" ? <Check size={16} /> : <Copy size={16} />}
               {copied === "ok" ? t("copied") : t("copyText")}
             </button>
-            {c.emailSet && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void sendEmail()} disabled={emailing}>
-                <Mail size={16} /> {emailing ? t("packEmailing") : t("packEmail")}
-              </button>
-            )}
             <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
               <Print size={16} /> {t("packPrint")}
             </button>
           </div>
         </div>
-        {emailMsg && (
-          <p className={`inline-alert no-print${emailMsg.ok ? " is-ok" : ""}`} role="status">
-            {emailMsg.ok ? <Check size={16} /> : <Alert size={16} />} {emailMsg.text}
-          </p>
-        )}
         {copied === "fail" && <p className="inline-alert no-print" role="alert"><Alert size={16} /> {t("copyFailed")}</p>}
 
         <article className="sheet" aria-label={t("sheetTitle")}>

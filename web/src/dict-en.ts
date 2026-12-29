@@ -16,8 +16,8 @@ export const en = {
   emergencyShort: "In immediate danger? Call 112.",
   footerDisclaimer:
     "Pehle 24 is a free guide, not legal or financial advice. It cannot recover money or guarantee any outcome. It never asks for OTPs, PINs, CVVs or full card numbers.",
-  footerBuilt: "Built for Winter Hacks 2026 · Every plan links its official sources.",
-  footerPrivacy: "No login · Delete your case anytime · Evidence auto-deletes after 30 days",
+  footerBuilt: "Free · No login · Every plan links its official sources.",
+  footerPrivacy: "No login · Your plan stays in this browser · Delete it anytime",
   footerSourcesLabel: "Official sources",
   footerHow: "How Pehle 24 works",
   footerStart: "Start a plan",
@@ -58,7 +58,7 @@ export const en = {
     "The AI only fills the form. You confirm the type, amount, time and details — nothing becomes a fact until you say it’s right.",
   what3Title: "Follow the 24-hour plan",
   what3Body:
-    "One clear next action, a ticking deadline, a read-aloud script for 1930, a ready-to-paste complaint, and email nudges if a step is still pending.",
+    "One clear next action, a ticking deadline, a read-aloud script for 1930, and a ready-to-paste complaint you can print or save as PDF.",
 
   threeTitle: "If money just left, these three facts matter most",
   three1Label: "Call 1930 now",
@@ -90,8 +90,8 @@ export const en = {
     "Pehle 24 is deliberately boring where it counts. The model’s only job is reading screenshots into a form. Everything after that is deterministic, tested Python backed by official sources.",
   safety1: "Never asks for OTPs, PINs, CVVs or passwords — secrets in your text are masked automatically.",
   safety2: "No recovery promises, no “recovery agents”, no fees.",
-  safety3: "No login and no data selling. Delete your case and its screenshots whenever you want.",
-  safety4: "Kept only as long as needed: cases and evidence auto-delete after 30 days.",
+  safety3: "No login and no data selling. Your plan is saved only in this browser — delete it anytime.",
+  safety4: "Screenshots are used only to draft the form and are not stored on our servers.",
 
   closingTitle: "Don’t lose the deadline to panic.",
   closingBody:
@@ -108,7 +108,7 @@ export const en = {
   stepPlan: "Get the plan",
   uploadTitle: "Add the evidence you already have",
   uploadLede:
-    "Bank SMS, payment screenshots, chat or call screens. Up to 4 images. They stay private to this case.",
+    "Bank SMS, payment screenshots, chat or call screens. Up to 4 images. They are used only to draft the form and are not stored.",
   uploadPick: "Choose screenshots",
   uploadHint: "PNG, JPG or WebP · compressed on your device before upload",
   uploadDrop: "or drop them here",
@@ -120,15 +120,39 @@ export const en = {
   uploadContinue: "Use these screenshots & enter details",
   uploadManual: "Enter details manually instead",
   uploadExtractOff:
-    "Automatic screenshot reading isn’t available right now. You can still attach your screenshots and fill in the facts yourself — it takes about 30 seconds.",
+    "Automatic screenshot reading needs an AI API key. Add a free Google Gemini key above, or enter the details manually — it takes about 30 seconds.",
   readingTitle: "Reading your screenshots…",
   readingBody:
-    "Amazon Bedrock Nova Lite is pulling out dates, amounts and reference numbers. This usually takes a few seconds.",
+    "The AI model is pulling out dates, amounts and reference numbers. This usually takes a few seconds.",
   readingSlow: "Still reading — a few more seconds.",
   extractFailed:
     "We couldn’t read the screenshots automatically. No problem — fill in or check the fields below. It takes about 30 seconds.",
   extractUnavailable:
-    "Automatic reading isn’t available right now, so the form is blank. Enter what you know — it takes about 30 seconds.",
+    "No AI API key is configured, so the form is blank. Add a key above or enter what you know — it takes about 30 seconds.",
+  extractBadKey:
+    "The API key was rejected. Check the key in the box above, or enter the details below.",
+  extractRateLimited:
+    "The AI provider is busy right now. Wait a moment and try again, or enter the details below.",
+  apiKeyTitle: "AI screenshot reading (optional)",
+  apiKeyLede:
+    "Paste your own free API key to read screenshots into the form automatically. You can skip this and type the details by hand.",
+  apiKeyUsingOwn: "Reading screenshots with your key — saved only in this browser.",
+  apiKeyUsingServer: "Reading screenshots with the site’s built-in key.",
+  apiKeyNone: "No AI key yet. Add one here, or enter the details manually.",
+  apiKeyProvider: "Provider",
+  apiKeyProviderGemini: "Google Gemini (free tier)",
+  apiKeyProviderOpenai: "OpenAI-compatible",
+  apiKeyLabel: "API key",
+  apiKeyPh: "Paste your API key",
+  apiKeyModel: "Model",
+  apiKeyModelPhGemini: "gemini-flash-latest",
+  apiKeyModelPhOpenai: "gpt-4o-mini",
+  apiKeyBaseUrl: "Base URL",
+  apiKeyGetGemini: "Get a free Gemini key",
+  apiKeyOpenaiHint: "Works with OpenAI, OpenRouter, Groq and similar APIs.",
+  apiKeyClear: "Remove key",
+  apiKeyPrivacy:
+    "Your key stays in this browser and is sent only with each reading request to this site’s API; it is never stored on the server.",
   prefillAI:
     "We read your screenshots into a draft. Check every field and correct anything that’s wrong.",
   prefillSample:
@@ -176,22 +200,15 @@ export const en = {
   credUnsure: "Not sure",
   credHint:
     "If you’re not sure, choose “Not sure” — we’ll add a card-block / reset step just in case.",
-  fieldEmail: "Email for your complaint pack and reminders",
-  fieldEmailHint:
-    "Optional. Used only to send your own pack and nudges if a step is still pending.",
-  fieldEmailPh: "you@example.com",
-  emailSandboxNote:
-    "The demo AWS environment sends email in sandbox mode — only verified addresses receive it. Your pack can always be printed from the app.",
   submitCreate: "Create my 24-hour plan",
   submitCreating: "Building your plan…",
-  submitNote: "No login. You’ll get a private link you can bookmark and reopen.",
+  submitNote: "No login. Your plan is saved in this browser, and you can copy a private link to reopen it.",
   errIncident: "Choose what kind of payment it was.",
   errAmountRequired: "Enter the amount that left the account.",
   errAmountRange: "Enter an amount between ₹1 and ₹1,000 crore.",
   errOccurredRequired: "Enter when the money left.",
   errOccurredFuture: "That time is in the future. Check the date and time.",
   errOccurredOld: "That date is more than 10 years ago. Check it.",
-  errEmail: "Enter a valid email address, or leave it blank.",
   errGenericForm: "Please check the highlighted fields.",
   errCreate: "The plan couldn’t be created right now. Check your connection and try again.",
   errExtractTooLarge: "Those screenshots are too large together. Remove one or try again.",
@@ -202,10 +219,10 @@ export const en = {
   caseTitle: "Your 24-hour plan",
   caseMissingTitle: "This private link is incomplete",
   caseMissingBody:
-    "No case link or access token was found in this browser. Open the full case link you saved (it ends with #t=…), or start a new plan.",
+    "No saved plan was found in this browser. Open the full private link you copied (it contains #s=…), or start a new plan.",
   caseNotFoundTitle: "We couldn’t open this case",
   caseNotFoundBody:
-    "The link may be incomplete, or the case may have been deleted. Cases and evidence are automatically deleted after 30 days.",
+    "The link may be incomplete, or its saved details are invalid. Start a new plan to begin again.",
   startNewPlan: "Start a new plan",
   packButton: "Complaint pack",
   deadlineEyebrow: "TIME LEFT TO COMPLETE YOUR COMPLAINT",
@@ -222,12 +239,9 @@ export const en = {
   deadlinePortalDoneLine: "You completed the portal complaint. The window closes {deadline}.",
   deadlineLine: "The window closes on {deadline} — 24 hours after the money left.",
   deadlineLeftShort: "{left} left",
-  remindersOn:
-    "Email reminders are on: about every {call} min for 1930 and every {portal} min for the portal complaint, until ticked or the window closes.",
-  remindersNoWorkflow:
-    "Reminder emails couldn’t be scheduled for this case. Your checklist and countdown still work.",
-  remindersNone:
-    "No email reminders for this case. Bookmark this page — the countdown stays live.",
+  savedLocally:
+    "Saved only in this browser. Copy the private link to open this plan on another device.",
+  shareLink: "Copy private link",
   nextUp: "DO THIS NEXT",
   phaseNow: "Do now",
   phaseWithin: "Before the 24-hour deadline",
@@ -252,15 +266,12 @@ export const en = {
     "Paste this when cybercrime.gov.in asks what happened. It updates as you tick steps.",
   scriptEnglishNote: "The call script and complaint text are in English so they work with the helpline and portal.",
   openPack: "Open printable complaint pack",
-  evidenceSaved: "{n} screenshot(s) saved with this case · auto-deleted after 30 days",
-  deleteCase: "Delete this case and its screenshots",
-  deleteConfirmTitle: "Delete this case?",
+  deleteCase: "Delete this plan from this browser",
+  deleteConfirmTitle: "Delete this plan?",
   deleteConfirmBody:
-    "This removes the plan, the complaint text and any screenshots from our storage. It can’t be undone. Email reminders stop too.",
-  deleteConfirmYes: "Yes, delete everything",
-  deleteConfirmNo: "Keep my case",
-  deleting: "Deleting…",
-  deleteError: "The case couldn’t be deleted right now. Try again.",
+    "This removes the plan and complaint text saved in this browser. It can’t be undone. Anyone you sent a copied private link to still has their own copy.",
+  deleteConfirmYes: "Yes, delete it",
+  deleteConfirmNo: "Keep my plan",
   caseFooterNote:
     "This plan is guidance from official sources, not legal or financial advice. No one can guarantee recovery.",
 
@@ -270,12 +281,6 @@ export const en = {
   packLoading: "Preparing your pack…",
   packBack: "Back to plan",
   packPrint: "Print / Save as PDF",
-  packEmail: "Email me this pack",
-  packEmailing: "Sending…",
-  packEmailSent: "Sent to {to}",
-  packEmailError: "The email couldn’t be sent right now. You can still print or copy the pack.",
-  packEmailRate: "Please wait a few seconds before sending again.",
-  packNoEmail: "No email is attached to this case.",
   sheetDocLabel: "Complaint pack",
   sheetGenerated: "Generated {when}",
   sheetTitle: "Cyber fraud complaint pack",
@@ -313,20 +318,20 @@ export const en = {
   howEyebrow: "HOW IT WORKS",
   howTitle: "A calm plan for the worst 24 hours.",
   howLede:
-    "Pehle 24 is small on purpose: AI only reads your screenshots into a draft, a tested Python engine decides every step, and AWS keeps the countdown and reminders running.",
+    "Pehle 24 is small on purpose: AI only reads your screenshots into a draft, a tested Python engine decides every step, and your browser keeps the plan and countdown.",
   howFlowTitle: "What happens to your screenshots",
   flow1Title: "Read — AI draft",
   flow1Body:
-    "Amazon Bedrock Nova Lite receives up to four screenshots and returns strict JSON: type, amount, time, UTR, payee, suspects, channel. Anything unclear becomes “not found”, and secrets like OTPs, PINs and full card numbers are masked.",
+    "Google Gemini — or any OpenAI-compatible vision model, using the key you provide — receives up to four screenshots and returns strict JSON: type, amount, time, UTR, payee, suspects, channel. Anything unclear becomes “not found”, and secrets like OTPs, PINs and full card numbers are masked.",
   flow2Title: "Confirm — you",
   flow2Body:
     "Nothing the model returns is treated as fact. Every extracted field is marked “From screenshot” and you correct it before the case is created.",
   flow3Title: "Decide — code",
   flow3Body:
     "A deterministic Python playbook picks the steps from your confirmed facts: block the card first only if needed, then 1930, bank, cybercrime.gov.in within 24 hours, evidence, and the recovery-scam warning. No model chooses steps.",
-  flow4Title: "Keep the deadline — AWS",
+  flow4Title: "Keep the deadline — your browser",
   flow4Body:
-    "AWS Step Functions waits on your two milestone steps. If one is still pending when the timer fires, Amazon SES sends a reminder; ticking the step resumes the workflow. Amazon Polly can read the next step aloud in Hindi or English.",
+    "The plan, checklist and countdown are saved in your browser’s local storage and nothing is stored on a server. Your browser can also read the next step aloud using its built-in speech synthesis.",
   howAiTitle: "The AI boundary",
   howAiBody:
     "The model can be wrong, so it is never trusted. It never decides what you should do, never writes your complaint, and never sees a step decision. Even if a screenshot contains instructions, they are treated as data; anything unexpected becomes a blank field.",
@@ -346,7 +351,7 @@ export const en = {
   howLimit2:
     "Screenshot reading can misread small digits. Every field is yours to confirm, and manual entry always works.",
   howLimit3:
-    "This build is a hackathon demo. Emails go through Amazon SES in sandbox mode, so only verified addresses receive them. Cases and evidence are kept for 30 days.",
+    "No account or server database. The plan lives in your browser’s local storage, and a copied private link carries a copy in the URL fragment. Screenshot reading needs an API key — the site’s own or yours.",
   howLimit4:
     "Not legal or financial advice. In an emergency call 112; for cyber financial fraud call 1930.",
 
@@ -360,11 +365,11 @@ export const en = {
     "This is a demo case built from synthetic sample screenshots. Nothing here is a real person or a real payment.",
   packOpenPlan: "Back to plan",
   howStackNote:
-    "Screenshots and the plan go to a Lambda Function URL. Amazon Bedrock Nova Lite only drafts the form; the Python playbook decides the steps. DynamoDB stores the case with a 30-day TTL, S3 keeps evidence for 30 days, and Step Functions + SES drive the reminders.",
+    "This site runs as a static React app on Vercel with three small Python API routes. Google Gemini or another vision API only drafts the form; the deterministic Python playbook decides every step. Cases never touch a database — they stay in your browser or in a share link.",
   howDataTitle: "Your data",
-  howData1: "No account, no password. A case is reachable only with its private link and token.",
-  howData2: "Screenshots are private to the case, kept for 30 days, and deleted immediately when you delete the case.",
-  howData3: "Logs never include your amount, UTR, phone numbers, email or complaint text.",
+  howData1: "No account, no password, no server database. A plan lives in this browser’s local storage or in its private link’s URL fragment.",
+  howData2: "Screenshots are sent only to the AI provider to draft the form and are not stored by this site.",
+  howData3: "Your API key stays in this browser (or in the server’s environment variables) and is never logged.",
 } as const;
 
 export type StringKey = keyof typeof en;
